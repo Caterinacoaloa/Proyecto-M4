@@ -1,0 +1,154 @@
+# TaskFlow — Gestor de Tareas (Proyecto Integrador 4)
+
+Aplicación web SPA (Single Page Application) para la gestión personal de tareas con autenticación de usuarios, persistencia en tiempo real en la nube, envío de resúmenes por correo electrónico mediante AWS SES a través de una función serverless, suite de pruebas automatizadas y despliegue en Vercel.
+
+## URL de producción
+
+- **Producción (Vercel):** _Pendiente de completar tras el deploy (ej. `https://tu-proyecto.vercel.app`)_
+- **Repositorio (GitHub):** _Pendiente de completar con la URL pública del repo_
+
+---
+
+## Tecnologías principales
+
+- **Frontend:** React 19, TypeScript, Vite, React Router DOM
+- **Estilos:** CSS puro *mobile-first* con Flexbox y CSS Grid
+- **Autenticación y Base de Datos:** Firebase Authentication (Email/Password + Google) y Cloud Firestore (`onSnapshot`)
+- **Backend Serverless / Email:** Vercel Functions (`api/send-summary.ts`) + AWS SDK v3 (`@aws-sdk/client-ses`)
+- **Testing:** Vitest, React Testing Library, `@testing-library/jest-dom`, `jsdom`
+
+---
+
+## Decisiones arquitectónicas
+
+El proyecto está organizado por **capas de responsabilidad** para separar la interfaz de usuario de la lógica de negocio y de las integraciones externas:
+
+```text
+Proyecto-M4/
+├─ api/                    # Vercel Serverless Functions (acceso seguro a AWS SES)
+│  └─ send-summary.ts
+├─ src/
+│  ├─ components/          # Componentes de UI reutilizables (TodoForm, TodoList, TodoItem, Navbar, EmailSummaryButton)
+│  ├─ features/            # Lógica de dominio (AuthContext, helpers de estadísticas y filtrado)
+│  ├─ hooks/               # Custom hooks (useAuth, useTasks con limpieza de suscripción)
+│  ├─ pages/               # Vistas principales (LoginPage, RegisterPage, TasksPage)
+│  ├─ routes/              # Enrutamiento SPA y protección de rutas (ProtectedRoute, PublicOnlyRoute)
+│  ├─ services/            # Integraciones externas (firebase.ts, authService.ts, tasksService.ts, emailService.ts)
+│  ├─ types/               # Contratos e interfaces TypeScript compartidas
+│  └─ utils/               # Validaciones, formateo de fechas y traducción de errores de Firebase
+├─ tests/
+│  ├─ unit/                # Tests unitarios de helpers y validadores
+│  └─ components/          # Tests de componentes con mocks de servicios externos
+├─ firestore.rules         # Reglas de seguridad de Cloud Firestore por userId
+├─ vercel.json             # Rewrite de SPA para soportar recarga directa en rutas privadas
+├─ .env.example            # Plantilla de variables de entorno sin secretos
+└─ .gitignore              # Excluye .env y archivos locales sensibles
+```
+
+### Decisiones clave
+
+1. **Desacoplamiento de Firebase:** `authService.ts` y `tasksService.ts` traducen los objetos propios del SDK de Firebase (`User`, `Timestamp`) a tipos propios del dominio (`AuthUser`, `Task`). De esta forma, ni los componentes ni los tests dependen directamente de la estructura interna de Firebase.
+2. **Sincronización en tiempo real sin *memory leaks*:** `useTasks` se suscribe a Firestore con `onSnapshot` filtrado por `userId` y retorna la función `unsubscribe` en el cleanup de `useEffect`. El ordenamiento por fecha se realiza en memoria para evitar fallos por índices compuestos faltantes en entornos nuevos.
+3. **Protección de rutas sin parpadeos:** `AuthContext` mantiene un estado `loading` inicial en `true` hasta que `onAuthStateChanged` resuelve la sesión persistida. `ProtectedRoute` espera a que `loading` sea `false` antes de decidir si redirige a `/login`.
+4. **Seguridad en Firestore (`firestore.rules`):** Las reglas validan que `request.auth != null` y que `request.auth.uid` coincida con `userId` en lecturas, creaciones, actualizaciones y eliminaciones.
+5. **Seguridad de credenciales AWS:** Las claves de AWS nunca llegan al navegador (no llevan el prefijo `VITE_`). El frontend realiza un `POST` a `/api/send-summary` y la función serverless ejecuta `SendEmailCommand` desde el servidor de Vercel.
+
+---
+
+## Flujo de envío de emails (AWS SES + Vercel Functions)
+
+1. El usuario autenticado hace clic en **"Enviar resumen por email"** en `TasksPage`.
+2. `EmailSummaryButton` llama a `sendTasksSummaryEmail()` en `src/services/emailService.ts`.
+3. El frontend envía una petición `POST /api/send-summary` con el email del usuario, su nombre y el listado actual de tareas.
+4. La función serverless `api/send-summary.ts` (ejecutada en Node.js en Vercel):
+   - Verifica que el método sea `POST` y valida el payload.
+   - Lee `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SES_FROM_EMAIL` desde `process.env`.
+   - Construye el contenido HTML y texto plano escapando caracteres especiales.
+   - Envía el correo mediante `@aws-sdk/client-ses` (`SESClient` + `SendEmailCommand`).
+5. La UI muestra un estado de carga mientras espera la respuesta y notifica éxito o error al usuario.
+
+> **Nota sobre AWS SES Sandbox:** Si tu cuenta de AWS SES está en modo *Sandbox*, tanto el correo remitente (`AWS_SES_FROM_EMAIL`) como el correo destinatario deben estar verificados en la consola de AWS SES.
+
+---
+
+## Instalación y ejecución local
+
+### 1. Clonar e instalar dependencias
+
+```bash
+npm install
+```
+
+### 2. Configurar variables de entorno
+
+Copiá `.env.example` a `.env` y completá tus credenciales reales:
+
+```bash
+cp .env.example .env
+```
+
+#### Variables necesarias
+
+**Frontend (requieren prefijo `VITE_`):**
+- `VITE_FIREBASE_API_KEY`: API Key del proyecto Firebase
+- `VITE_FIREBASE_AUTH_DOMAIN`: Dominio de Auth (`tu-proyecto.firebaseapp.com`)
+- `VITE_FIREBASE_PROJECT_ID`: ID del proyecto Firebase
+- `VITE_FIREBASE_STORAGE_BUCKET`: Bucket de almacenamiento
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`: ID de mensajería
+- `VITE_FIREBASE_APP_ID`: App ID de la aplicación web en Firebase
+
+**Backend Serverless (sin prefijo `VITE_`, solo disponibles en Vercel / servidor):**
+- `AWS_REGION`: Región de AWS SES (ej. `us-east-1`)
+- `AWS_ACCESS_KEY_ID`: Access Key de IAM con permisos `ses:SendEmail`
+- `AWS_SECRET_ACCESS_KEY`: Secret Key de IAM
+- `AWS_SES_FROM_EMAIL`: Dirección de correo verificada en AWS SES
+
+### 3. Configurar Firebase
+
+1. En Firebase Console, habilitá **Authentication** con los proveedores **Email/Contraseña** y **Google**.
+2. Creá una base de datos **Cloud Firestore**.
+3. Copiá el contenido de [`firestore.rules`](./firestore.rules) en la pestaña **Reglas** de Firestore y publicalo.
+
+### 4. Scripts disponibles
+
+- `npm run dev` — Inicia el servidor de desarrollo de Vite (solo frontend).
+- `npx vercel dev` — Inicia frontend + función serverless `/api/send-summary` localmente leyendo `.env`.
+- `npm run test` — Ejecuta la suite de pruebas unitarias y de componentes con Vitest.
+- `npm run build` — Verifica tipos con TypeScript (`tsc -b`) y genera el build de producción.
+- `npm run lint` — Ejecuta el linter (`oxlint`).
+
+---
+
+## Deploy en Vercel
+
+1. Subí el repositorio a GitHub verificando que `.env` **no** haya sido trackeado (`git status`).
+2. Importá el repositorio en [Vercel](https://vercel.com).
+3. En **Project Settings → Environment Variables**, cargá todas las variables definidas en `.env.example` (las `VITE_FIREBASE_*` y las `AWS_*`).
+4. Desplegá y verificá en producción el flujo completo: registro/login, CRUD en tiempo real, recarga directa de `/tasks` y envío de email con AWS SES.
+
+---
+
+## Uso de Inteligencia Artificial en el desarrollo
+
+Durante el desarrollo se utilizó un asistente de IA como apoyo técnico bajo supervisión directa, priorizando la comprensión de cada capa antes de avanzar al siguiente hito.
+
+### Cómo se integró y en qué situaciones fue más efectiva
+
+- **Arquitectura inicial y separación de capas:** Ayudó a definir el flujo de los 9 hitos y la distribución de responsabilidades (`services/`, `hooks/`, `features/`, `components/`, `routes/`, `api/`) antes de escribir la lógica de UI.
+- **Manejo de errores y casos borde:** Fue muy útil para detectar problemas reales de integración, como el parpadeo en `ProtectedRoute` mientras `onAuthStateChanged` resuelve la sesión, el uso de `vercel.json` para rewrites de SPA, y el ordenamiento en memoria de `tasksService.ts` para no depender de índices compuestos manuales en Firestore.
+- **Testing con mocks:** Permitió estructurar tests unitarios y de componentes siguiendo el patrón *Arrange–Act–Assert* aislando los servicios externos mediante `vi.mock` y `vi.spyOn`.
+
+### Ejemplos de prompts utilizados y decisiones tomadas
+
+1. **Prompt sobre arquitectura y alcance:**
+   > *"Te paso las consignas del Proyecto Integrador 4. Ayudame a organizar el desarrollo por hitos, explicando qué hace cada capa y proponiendo opciones antes de decidir."*
+   - **Decisión:** Adoptar CSS puro *mobile-first* con Flexbox/Grid para mantener foco en fundamentos sin complejidad extra de configuración, incluir autenticación con Email + Google, y usar `api/` como carpeta estándar de Vercel Functions.
+2. **Prompt sobre seguridad y Firebase:**
+   > *"Cómo asegurar que las credenciales de AWS no se filtren al frontend y que cada usuario solo acceda a sus propias tareas en Firestore."*
+   - **Decisión:** Separar estrictamente variables `VITE_*` (cliente) de variables sin prefijo (servidor), crear la función intermediaria `api/send-summary.ts` y versionar `firestore.rules` en el repositorio.
+
+### Buenas prácticas descubiertas
+
+- Nunca confiar en una única capa de seguridad: validar tanto en el formulario del cliente como en las reglas de Firestore y en la función serverless.
+- Encapsular los SDK externos en servicios propios (`authService`, `tasksService`) simplifica drásticamente el tipado con TypeScript y facilita el testing con mocks.
+- Documentar los pasos y revisar el build (`tsc -b && vite build`) y los tests (`npm run test`) después de cada bloque de cambios evita acumular deuda técnica.
