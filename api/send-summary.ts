@@ -1,0 +1,157 @@
+import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+interface EmailTaskItem {
+  title: string;
+  description: string;
+  completed: boolean;
+}
+
+interface RequestBody {
+  recipientEmail?: string;
+  userName?: string;
+  tasks?: EmailTaskItem[];
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function buildSummaryContent(tasks: EmailTaskItem[], userName?: string) {
+  const completedTasks = tasks.filter((t) => t.completed);
+  const pendingTasks = tasks.filter((t) => !t.completed);
+  const greetingName = userName ? escapeHtml(userName) : 'Usuario';
+
+  const textLines = [
+    `Hola ${userName || 'Usuario'},`,
+    '',
+    `Resumen de tus tareas en TaskFlow:`,
+    `- Total: ${tasks.length}`,
+    `- Pendientes: ${pendingTasks.length}`,
+    `- Completadas: ${completedTasks.length}`,
+    '',
+    tasks.length === 0
+      ? 'No tenés tareas registradas todavía.'
+      : tasks
+          .map(
+            (task, index) =>
+              `${index + 1}. [${task.completed ? 'Completada' : 'Pendiente'}] ${task.title}${
+                task.description ? ` — ${task.description}` : ''
+              }`,
+          )
+          .join('\n'),
+  ];
+
+  const listItemsHtml =
+    tasks.length === 0
+      ? '<p>No tenés tareas registradas todavía.</p>'
+      : `<ul>${tasks
+          .map(
+            (task) =>
+              `<li><strong>[${task.completed ? 'Completada' : 'Pendiente'}]</strong> ${escapeHtml(
+                task.title,
+              )}${task.description ? ` — ${escapeHtml(task.description)}` : ''}</li>`,
+          )
+          .join('')}</ul>`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #0f172a; line-height: 1.5;">
+      <h2>Resumen de tareas — TaskFlow</h2>
+      <p>Hola <strong>${greetingName}</strong>,</p>
+      <p>Este es el estado actual de tus tareas:</p>
+      <ul>
+        <li><strong>Total:</strong> ${tasks.length}</li>
+        <li><strong>Pendientes:</strong> ${pendingTasks.length}</li>
+        <li><strong>Completadas:</strong> ${completedTasks.length}</li>
+      </ul>
+      <h3>Detalle</h3>
+      ${listItemsHtml}
+    </div>
+  `;
+
+  return {
+    text: textLines.join('\n'),
+    html,
+  };
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Método no permitido. Usá POST.' });
+  }
+
+  const region = process.env.AWS_REGION;
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+  const fromEmail = process.env.AWS_SES_FROM_EMAIL;
+
+  if (!region || !accessKeyId || !secretAccessKey || !fromEmail) {
+    return res.status(500).json({
+      error:
+        'Faltan variables de entorno de AWS SES en el servidor (AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SES_FROM_EMAIL).',
+    });
+  }
+
+  const body = (req.body ?? {}) as RequestBody;
+  const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
+
+  if (!recipientEmail || !recipientEmail.includes('@')) {
+    return res.status(400).json({ error: 'El email destinatario no es válido.' });
+  }
+
+  if (!Array.isArray(body.tasks)) {
+    return res.status(400).json({ error: 'El campo tasks debe ser un arreglo.' });
+  }
+
+  const sanitizedTasks: EmailTaskItem[] = body.tasks.map((task) => ({
+    title: typeof task?.title === 'string' ? task.title : '',
+    description: typeof task?.description === 'string' ? task.description : '',
+    completed: Boolean(task?.completed),
+  }));
+
+  const { html, text } = buildSummaryContent(sanitizedTasks, body.userName);
+
+  const sesClient = new SESClient({
+    region,
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+  });
+
+  try {
+    const command = new SendEmailCommand({
+      Source: fromEmail,
+      Destination: {
+        ToAddresses: [recipientEmail],
+      },
+      Message: {
+        Subject: {
+          Charset: 'UTF-8',
+          Data: `TaskFlow: Resumen de tareas (${sanitizedTasks.length})`,
+        },
+        Body: {
+          Text: { Charset: 'UTF-8', Data: text },
+          Html: { Charset: 'UTF-8', Data: html },
+        },
+      },
+    });
+
+    const result = await sesClient.send(command);
+
+    return res.status(200).json({
+      message: `Resumen enviado correctamente a ${recipientEmail}.`,
+      messageId: result.MessageId,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Error desconocido en AWS SES.';
+    return res.status(500).json({
+      error: `No se pudo enviar el email mediante AWS SES: ${message}`,
+    });
+  }
+}
