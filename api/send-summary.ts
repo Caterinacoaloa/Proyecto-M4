@@ -1,5 +1,8 @@
 import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 
 interface EmailTaskItem {
   title: string;
@@ -85,6 +88,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método no permitido. Usá POST.' });
   }
 
+  const authorization = req.headers.authorization;
+  if (!authorization?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Iniciá sesión para enviar el resumen.' });
+  }
+
+  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!serviceAccountJson) {
+    return res.status(500).json({
+      error: 'Falta FIREBASE_SERVICE_ACCOUNT_JSON en el servidor.',
+    });
+  }
+
+  let serviceAccount: Record<string, string>;
+  try {
+    serviceAccount = JSON.parse(serviceAccountJson) as Record<string, string>;
+  } catch {
+    return res.status(500).json({
+      error: 'FIREBASE_SERVICE_ACCOUNT_JSON no contiene JSON válido.',
+    });
+  }
+
+  if (getApps().length === 0) {
+    initializeApp({
+      credential: cert(serviceAccount),
+    });
+  }
+
+  let authenticatedEmail: string | undefined;
+  let authenticatedUid: string;
+  try {
+    const idToken = authorization.slice('Bearer '.length);
+    const decodedToken = await getAuth().verifyIdToken(idToken);
+    authenticatedEmail = decodedToken.email;
+    authenticatedUid = decodedToken.uid;
+  } catch {
+    return res.status(401).json({ error: 'La sesión no es válida o expiró.' });
+  }
+
   const region = process.env.AWS_REGION;
   const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
   const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
@@ -104,15 +145,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'El email destinatario no es válido.' });
   }
 
-  if (!Array.isArray(body.tasks)) {
-    return res.status(400).json({ error: 'El campo tasks debe ser un arreglo.' });
+  if (!authenticatedEmail || recipientEmail.toLowerCase() !== authenticatedEmail.toLowerCase()) {
+    return res.status(403).json({
+      error: 'Solo podés enviar el resumen al email asociado a tu cuenta.',
+    });
   }
 
-  const sanitizedTasks: EmailTaskItem[] = body.tasks.map((task) => ({
-    title: typeof task?.title === 'string' ? task.title : '',
-    description: typeof task?.description === 'string' ? task.description : '',
-    completed: Boolean(task?.completed),
-  }));
+  let sanitizedTasks: EmailTaskItem[] = [];
+  try {
+    const snapshot = await getFirestore()
+      .collection('tasks')
+      .where('userId', '==', authenticatedUid)
+      .get();
+
+    sanitizedTasks = snapshot.docs.map((taskDoc) => {
+      const task = taskDoc.data();
+      return {
+        title: typeof task.title === 'string' ? task.title : '',
+        description: typeof task.description === 'string' ? task.description : '',
+        completed: task.completed === true,
+      };
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Error desconocido.';
+    return res.status(500).json({
+      error: `No se pudieron cargar tus tareas para el resumen: ${message}`,
+    });
+  }
 
   const { html, text } = buildSummaryContent(sanitizedTasks, body.userName);
 

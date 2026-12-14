@@ -62,6 +62,11 @@ export async function logout(): Promise<void> {
   await signOut(requireAuth());
 }
 
+export async function getCurrentUserIdToken(): Promise<string | null> {
+  const currentUser = requireAuth().currentUser;
+  return currentUser ? currentUser.getIdToken() : null;
+}
+
 /**
  * Patrón Observer: escucha cambios de sesión en Firebase Auth (login, logout, recarga).
  * Devuelve una función para cancelar la suscripción al desmontar.

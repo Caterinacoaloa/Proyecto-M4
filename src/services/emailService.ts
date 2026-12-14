@@ -1,4 +1,5 @@
 import type { SendSummaryResponse, TaskSummaryPayload } from '../types/email.types';
+import { getCurrentUserIdToken } from './authService';
 
 /**
  * Llama a nuestra función serverless (/api/send-summary).
@@ -7,10 +8,17 @@ import type { SendSummaryResponse, TaskSummaryPayload } from '../types/email.typ
 export async function sendTasksSummaryEmail(
   payload: TaskSummaryPayload,
 ): Promise<SendSummaryResponse> {
+  const idToken = await getCurrentUserIdToken();
+
+  if (!idToken) {
+    throw new Error('Debés iniciar sesión para enviar el resumen.');
+  }
+
   const response = await fetch('/api/send-summary', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
     },
     body: JSON.stringify(payload),
   });

@@ -59,9 +59,12 @@ Proyecto-M4/
 
 1. El usuario autenticado hace clic en **"Enviar resumen por email"** en `TasksPage`.
 2. `EmailSummaryButton` llama a `sendTasksSummaryEmail()` en `src/services/emailService.ts`.
-3. El frontend envía una petición `POST /api/send-summary` con el email del usuario, su nombre y el listado actual de tareas.
+3. El frontend obtiene el token actual de Firebase y envía `POST /api/send-summary` con el token en `Authorization: Bearer ...` y el email destinatario.
 4. La función serverless `api/send-summary.ts` (ejecutada en Node.js en Vercel):
-   - Verifica que el método sea `POST` y valida el payload.
+   - Verifica que el método sea `POST`.
+   - Valida el token mediante Firebase Admin.
+   - Comprueba que el email destinatario coincida con el email asociado al usuario autenticado.
+   - Lee desde Firestore las tareas cuyo `userId` coincide con el usuario autenticado.
    - Lee `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SES_FROM_EMAIL` desde `process.env`.
    - Construye el contenido HTML y texto plano escapando caracteres especiales.
    - Envía el correo mediante `@aws-sdk/client-ses` (`SESClient` + `SendEmailCommand`).
@@ -102,6 +105,7 @@ cp .env.example .env
 - `AWS_ACCESS_KEY_ID`: Access Key de IAM con permisos `ses:SendEmail`
 - `AWS_SECRET_ACCESS_KEY`: Secret Key de IAM
 - `AWS_SES_FROM_EMAIL`: Dirección de correo verificada en AWS SES
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: JSON completo de una cuenta de servicio de Firebase, usado por Firebase Admin para verificar el token del usuario y leer sus tareas
 
 ### 3. Configurar Firebase
 
