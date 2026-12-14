@@ -1,6 +1,11 @@
 import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { GoogleAuth, OAuth2Client } from 'google-auth-library';
+import { GoogleAuth } from 'google-auth-library';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const firebaseSigningKeys = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
+);
 
 interface EmailTaskItem {
   title: string;
@@ -111,17 +116,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let authenticatedUid: string;
   try {
     const idToken = authorization.slice('Bearer '.length);
-    const oauthClient = new OAuth2Client();
-    const ticket = await oauthClient.verifyIdToken({
-      idToken,
-      audience: serviceAccount.project_id,
+    const projectId = serviceAccount.project_id;
+    if (!projectId) {
+      throw new Error('La cuenta de servicio no incluye project_id.');
+    }
+
+    const { payload } = await jwtVerify(idToken, firebaseSigningKeys, {
+      audience: projectId,
+      issuer: `https://securetoken.google.com/${projectId}`,
     });
-    const payload = ticket.getPayload();
-    authenticatedEmail = payload?.email;
-    if (!payload?.sub) {
+    if (!payload.sub) {
       throw new Error('El token no contiene el identificador del usuario.');
     }
     authenticatedUid = payload.sub;
+    authenticatedEmail = typeof payload.email === 'string' ? payload.email : undefined;
   } catch {
     return res.status(401).json({ error: 'La sesión no es válida o expiró.' });
   }
