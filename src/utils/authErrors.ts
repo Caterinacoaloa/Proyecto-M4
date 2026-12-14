@@ -11,6 +11,10 @@ const FIREBASE_AUTH_ERROR_MAP: Record<string, string> = {
   'auth/popup-closed-by-user': 'Cerraste la ventana de inicio de sesión con Google antes de completar el proceso.',
   'auth/cancelled-popup-request': 'Se canceló la solicitud de inicio de sesión con Google.',
   'auth/popup-blocked': 'El navegador bloqueó la ventana emergente de Google. Habilitá los popups e intentá de nuevo.',
+  'auth/unauthorized-domain':
+    'El dominio de Vercel no está autorizado en Firebase Authentication. Agregalo en Dominios autorizados.',
+  'auth/operation-not-allowed':
+    'El proveedor de Google no está habilitado en Firebase Authentication.',
 };
 
 interface FirebaseLikeError {
