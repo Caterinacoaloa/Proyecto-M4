@@ -1,8 +1,6 @@
 import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 
 interface EmailTaskItem {
   title: string;
@@ -109,19 +107,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   }
 
-  if (getApps().length === 0) {
-    initializeApp({
-      credential: cert(serviceAccount),
-    });
-  }
-
   let authenticatedEmail: string | undefined;
   let authenticatedUid: string;
   try {
     const idToken = authorization.slice('Bearer '.length);
-    const decodedToken = await getAuth().verifyIdToken(idToken);
-    authenticatedEmail = decodedToken.email;
-    authenticatedUid = decodedToken.uid;
+    const oauthClient = new OAuth2Client();
+    const ticket = await oauthClient.verifyIdToken({
+      idToken,
+      audience: serviceAccount.project_id,
+    });
+    const payload = ticket.getPayload();
+    authenticatedEmail = payload?.email;
+    if (!payload?.sub) {
+      throw new Error('El token no contiene el identificador del usuario.');
+    }
+    authenticatedUid = payload.sub;
   } catch {
     return res.status(401).json({ error: 'La sesión no es válida o expiró.' });
   }
@@ -153,19 +153,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let sanitizedTasks: EmailTaskItem[] = [];
   try {
-    const snapshot = await getFirestore()
-      .collection('tasks')
-      .where('userId', '==', authenticatedUid)
-      .get();
-
-    sanitizedTasks = snapshot.docs.map((taskDoc) => {
-      const task = taskDoc.data();
-      return {
-        title: typeof task.title === 'string' ? task.title : '',
-        description: typeof task.description === 'string' ? task.description : '',
-        completed: task.completed === true,
-      };
+    const googleAuth = new GoogleAuth({
+      credentials: serviceAccount,
+      scopes: ['https://www.googleapis.com/auth/datastore'],
     });
+    const accessToken = await googleAuth.getAccessToken();
+    if (!accessToken) {
+      throw new Error('No se pudo obtener autorización para Firestore.');
+    }
+
+    const projectId = serviceAccount.project_id;
+    const firestoreUrl =
+      `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/tasks?pageSize=500`;
+    const firestoreResponse = await fetch(firestoreUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!firestoreResponse.ok) {
+      const responseText = await firestoreResponse.text();
+      throw new Error(
+        `Firestore rechazó la consulta (${firestoreResponse.status}): ${responseText}`,
+      );
+    }
+
+    const firestoreData = (await firestoreResponse.json()) as {
+      documents?: Array<{
+        fields?: Record<
+          string,
+          { stringValue?: string; booleanValue?: boolean }
+        >;
+      }>;
+    };
+
+    sanitizedTasks = (firestoreData.documents ?? [])
+      .map((taskDocument) => {
+        const fields = taskDocument.fields ?? {};
+        return {
+          userId: fields.userId?.stringValue,
+          title: fields.title?.stringValue ?? '',
+          description: fields.description?.stringValue ?? '',
+          completed: fields.completed?.booleanValue === true,
+        };
+      })
+      .filter((task) => task.userId === authenticatedUid)
+      .map(({ title, description, completed }) => ({
+        title,
+        description,
+        completed,
+      }));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error desconocido.';
     return res.status(500).json({
