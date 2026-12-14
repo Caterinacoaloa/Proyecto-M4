@@ -4,8 +4,8 @@ Aplicación web SPA (Single Page Application) para la gestión personal de tarea
 
 ## URL de producción
 
-- **Producción (Vercel):** _Pendiente de completar tras el deploy (ej. `https://tu-proyecto.vercel.app`)_
-- **Repositorio (GitHub):** _Pendiente de completar con la URL pública del repo_
+- **Producción (Vercel):** https://proyecto-m4-two.vercel.app
+- **Repositorio (GitHub):** https://github.com/Caterinacoaloa/Proyecto-M4
 
 ---
 
