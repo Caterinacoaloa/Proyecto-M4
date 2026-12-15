@@ -13,4 +13,5 @@ export interface TaskSummaryPayload {
 export interface SendSummaryResponse {
   message: string;
   messageId?: string;
+  verificationRequired?: boolean;
 }

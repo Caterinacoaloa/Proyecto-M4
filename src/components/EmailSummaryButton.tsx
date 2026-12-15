@@ -10,9 +10,11 @@ interface EmailSummaryButtonProps {
 
 export function EmailSummaryButton({ userEmail, userName, tasks }: EmailSummaryButtonProps) {
   const [sending, setSending] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
-    null,
-  );
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    message: string;
+    verificationRequired?: boolean;
+  } | null>(null);
 
   async function handleSendSummary() {
     if (!userEmail) {
@@ -38,8 +40,9 @@ export function EmailSummaryButton({ userEmail, userName, tasks }: EmailSummaryB
       });
 
       setFeedback({
-        type: 'success',
+        type: response.verificationRequired ? 'info' : 'success',
         message: response.message,
+        verificationRequired: response.verificationRequired,
       });
     } catch (error) {
       const message =
@@ -64,9 +67,26 @@ export function EmailSummaryButton({ userEmail, userName, tasks }: EmailSummaryB
         {sending ? 'Enviando resumen...' : 'Enviar resumen por email'}
       </button>
 
+      {feedback?.verificationRequired && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => void handleSendSummary()}
+          disabled={sending}
+        >
+          Reenviar correo de verificación
+        </button>
+      )}
+
       {feedback && (
         <p
-          className={`alert ${feedback.type === 'success' ? 'alert-success' : 'alert-error'}`}
+          className={`alert ${
+            feedback.type === 'success'
+              ? 'alert-success'
+              : feedback.type === 'info'
+                ? 'alert-warning'
+                : 'alert-error'
+          }`}
           role={feedback.type === 'error' ? 'alert' : 'status'}
         >
           {feedback.message}

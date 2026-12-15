@@ -69,6 +69,29 @@ describe('EmailSummaryButton', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Email address is not verified');
   });
 
+  it('informa que hay que verificar el correo y permite reenviar la verificación', async () => {
+    const user = userEvent.setup();
+    vi.mocked(emailService.sendTasksSummaryEmail).mockResolvedValue({
+      message: 'SES envió un enlace de verificación a ana@correo.com.',
+      verificationRequired: true,
+    });
+
+    render(
+      <EmailSummaryButton userEmail="ana@correo.com" userName="Ana" tasks={SAMPLE_TASKS} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /enviar resumen por email/i }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('enlace de verificación');
+    const resendButton = screen.getByRole('button', {
+      name: /reenviar correo de verificación/i,
+    });
+    expect(resendButton).toBeInTheDocument();
+
+    await user.click(resendButton);
+    expect(emailService.sendTasksSummaryEmail).toHaveBeenCalledTimes(2);
+  });
+
   it('no intenta enviar si la cuenta no tiene correo electrónico', async () => {
     const user = userEvent.setup();
 

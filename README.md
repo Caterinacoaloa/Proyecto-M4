@@ -69,9 +69,10 @@ Proyecto-M4/
    - Lee `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SES_FROM_EMAIL` desde `process.env`.
    - Construye el contenido HTML y texto plano escapando caracteres especiales.
    - Envía el correo mediante `@aws-sdk/client-ses` (`SESClient` + `SendEmailCommand`).
+   - Si SES rechaza el envío por una identidad no verificada, solicita la verificación con `VerifyEmailIdentityCommand` y la UI permite reenviarla; después de confirmar el enlace, el usuario vuelve a pulsar enviar.
 5. La UI muestra un estado de carga mientras espera la respuesta y notifica éxito o error al usuario.
 
-> **Nota sobre AWS SES Sandbox:** Si tu cuenta de AWS SES está en modo *Sandbox*, tanto el correo remitente (`AWS_SES_FROM_EMAIL`) como el correo destinatario deben estar verificados en la consola de AWS SES.
+> **Nota sobre AWS SES Sandbox:** Si tu cuenta está en *Sandbox*, el remitente y cada destinatario deben verificarse en esa región. La función solicita el email de verificación; cada persona debe abrir el mensaje de AWS y confirmar el enlace. Para enviar a destinatarios sin verificación individual, solicitá acceso de producción a AWS SES.
 
 ---
 
@@ -103,7 +104,7 @@ cp .env.example .env
 
 **Backend Serverless (sin prefijo `VITE_`, solo disponibles en Vercel / servidor):**
 - `AWS_REGION`: Región de AWS SES (ej. `us-east-1`)
-- `AWS_ACCESS_KEY_ID`: Access Key de IAM con permisos `ses:SendEmail`
+- `AWS_ACCESS_KEY_ID`: Access Key de IAM con permisos `ses:SendEmail` y `ses:VerifyEmailIdentity`
 - `AWS_SECRET_ACCESS_KEY`: Secret Key de IAM
 - `AWS_SES_FROM_EMAIL`: Dirección de correo verificada en AWS SES
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: JSON completo de una cuenta de servicio de Firebase, usado por el servidor para consultar Firestore y para identificar el proyecto de autenticación

@@ -34,5 +34,6 @@ export async function sendTasksSummaryEmail(
   return {
     message: data.message || 'Resumen enviado correctamente.',
     messageId: data.messageId,
+    verificationRequired: data.verificationRequired,
   };
 }

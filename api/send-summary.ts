@@ -1,4 +1,8 @@
-import { SESClient, SendEmailCommand } from '@aws-sdk/client-ses';
+import {
+  SESClient,
+  SendEmailCommand,
+  VerifyEmailIdentityCommand,
+} from '@aws-sdk/client-ses';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { GoogleAuth } from 'google-auth-library';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -257,10 +261,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       message.includes('identities failed the check');
 
     if (isUnverifiedIdentity) {
-      return res.status(400).json({
-        error:
-          'AWS SES rechazó el envío porque el correo destinatario no está verificado en esta cuenta. Verificá el remitente y el destinatario en AWS SES para la región configurada.',
-      });
+      try {
+        const identitiesToVerify = new Set([recipientEmail, fromEmail]);
+        for (const emailAddress of identitiesToVerify) {
+          await sesClient.send(new VerifyEmailIdentityCommand({ EmailAddress: emailAddress }));
+        }
+
+        return res.status(200).json({
+          message: `SES envió un enlace de verificación a ${recipientEmail} y, si hacía falta, al remitente. Confirmá los enlaces y volvé a enviar el resumen.`,
+          verificationRequired: true,
+        });
+      } catch (verificationError) {
+        const verificationMessage =
+          verificationError instanceof Error
+            ? verificationError.message
+            : 'Error desconocido al solicitar la verificación.';
+        return res.status(500).json({
+          error: `No se pudo solicitar la verificación de email. Revisá que las credenciales IAM tengan permiso ses:VerifyEmailIdentity. Detalle: ${verificationMessage}`,
+        });
+      }
     }
 
     return res.status(500).json({
