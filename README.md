@@ -62,9 +62,10 @@ Proyecto-M4/
 3. El frontend obtiene el token actual de Firebase y envía `POST /api/send-summary` con el token en `Authorization: Bearer ...` y el email destinatario.
 4. La función serverless `api/send-summary.ts` (ejecutada en Node.js en Vercel):
    - Verifica que el método sea `POST`.
-   - Valida el token mediante Firebase Admin.
+   - Valida el ID token de Firebase con `jose`, comprobando su audiencia e issuer.
+   - Usa `google-auth-library` y la cuenta de servicio exclusivamente para consultar Firestore desde el servidor.
    - Comprueba que el email destinatario coincida con el email asociado al usuario autenticado.
-   - Lee desde Firestore las tareas cuyo `userId` coincide con el usuario autenticado.
+   - Lee las tareas desde Firestore y mantiene el filtrado por el `userId` del usuario autenticado.
    - Lee `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SES_FROM_EMAIL` desde `process.env`.
    - Construye el contenido HTML y texto plano escapando caracteres especiales.
    - Envía el correo mediante `@aws-sdk/client-ses` (`SESClient` + `SendEmailCommand`).
@@ -105,7 +106,7 @@ cp .env.example .env
 - `AWS_ACCESS_KEY_ID`: Access Key de IAM con permisos `ses:SendEmail`
 - `AWS_SECRET_ACCESS_KEY`: Secret Key de IAM
 - `AWS_SES_FROM_EMAIL`: Dirección de correo verificada en AWS SES
-- `FIREBASE_SERVICE_ACCOUNT_JSON`: JSON completo de una cuenta de servicio de Firebase, usado por Firebase Admin para verificar el token del usuario y leer sus tareas
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: JSON completo de una cuenta de servicio de Firebase, usado por el servidor para consultar Firestore y para identificar el proyecto de autenticación
 
 ### 3. Configurar Firebase
 
@@ -149,10 +150,14 @@ Durante el desarrollo se utilizó un asistente de IA como apoyo técnico bajo su
    - **Decisión:** Adoptar CSS puro *mobile-first* con Flexbox/Grid para mantener foco en fundamentos sin complejidad extra de configuración, incluir autenticación con Email + Google, y usar `api/` como carpeta estándar de Vercel Functions.
 2. **Prompt sobre seguridad y Firebase:**
    > *"Cómo asegurar que las credenciales de AWS no se filtren al frontend y que cada usuario solo acceda a sus propias tareas en Firestore."*
-   - **Decisión:** Separar estrictamente variables `VITE_*` (cliente) de variables sin prefijo (servidor), crear la función intermediaria `api/send-summary.ts` y versionar `firestore.rules` en el repositorio.
+   - **Decisión:** Separar estrictamente variables `VITE_*` (cliente) de variables sin prefijo (servidor), validar el token Firebase en `api/send-summary.ts` y versionar `firestore.rules` en el repositorio.
+3. **Prompt sobre diagnóstico de integraciones:**
+   > *"La app funciona, pero Google muestra un error genérico y el envío devuelve sesión inválida. Indicame cómo diferenciar dominio no autorizado, proveedor deshabilitado y verificación incorrecta del token."*
+   - **Decisión:** Traducir los códigos `auth/unauthorized-domain` y `auth/operation-not-allowed`, y reemplazar la verificación de token de Google OAuth por la verificación específica de ID tokens de Firebase con audiencia e issuer.
 
 ### Buenas prácticas descubiertas
 
 - Nunca confiar en una única capa de seguridad: validar tanto en el formulario del cliente como en las reglas de Firestore y en la función serverless.
 - Encapsular los SDK externos en servicios propios (`authService`, `tasksService`) simplifica drásticamente el tipado con TypeScript y facilita el testing con mocks.
 - Documentar los pasos y revisar el build (`tsc -b && vite build`) y los tests (`npm run test`) después de cada bloque de cambios evita acumular deuda técnica.
+- Verificar el comportamiento real en producción ayuda a distinguir un error de aplicación de uno de configuración externa, por ejemplo dominios autorizados, proveedores de Auth, reglas de Firestore o sandbox de AWS SES.

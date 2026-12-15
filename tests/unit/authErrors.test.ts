@@ -12,6 +12,12 @@ describe('getAuthErrorMessage', () => {
     expect(getAuthErrorMessage({ code: 'auth/weak-password' })).toBe(
       'La contraseña debe tener al menos 6 caracteres.',
     );
+    expect(getAuthErrorMessage({ code: 'auth/unauthorized-domain' })).toContain(
+      'dominio de Vercel',
+    );
+    expect(getAuthErrorMessage({ code: 'auth/operation-not-allowed' })).toContain(
+      'proveedor de Google',
+    );
   });
 
   it('devuelve un mensaje genérico amigable ante errores desconocidos', () => {

@@ -68,4 +68,19 @@ describe('EmailSummaryButton', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Email address is not verified');
   });
+
+  it('no intenta enviar si la cuenta no tiene correo electrónico', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <EmailSummaryButton userEmail={null} userName="Ana" tasks={SAMPLE_TASKS} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /enviar resumen por email/i }));
+
+    expect(emailService.sendTasksSummaryEmail).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'no tiene un correo electrónico asociado',
+    );
+  });
 });
