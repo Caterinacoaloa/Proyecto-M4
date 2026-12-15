@@ -252,6 +252,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error desconocido en AWS SES.';
+    const isUnverifiedIdentity =
+      message.includes('Email address is not verified') ||
+      message.includes('identities failed the check');
+
+    if (isUnverifiedIdentity) {
+      return res.status(400).json({
+        error:
+          'AWS SES rechazó el envío porque el correo destinatario no está verificado en esta cuenta. Verificá el remitente y el destinatario en AWS SES para la región configurada.',
+      });
+    }
+
     return res.status(500).json({
       error: `No se pudo enviar el email mediante AWS SES: ${message}`,
     });
