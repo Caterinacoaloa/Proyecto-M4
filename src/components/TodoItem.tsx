@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import type { Task, UpdateTaskInput } from '../types/task.types';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import type { Task, TaskPriority, UpdateTaskInput } from '../types/task.types';
 import { formatDate } from '../utils/formatDate';
 import { hasTaskErrors, validateTaskInput, type TaskFormErrors } from '../utils/validators';
 
@@ -8,18 +10,31 @@ interface TodoItemProps {
   onToggle: (task: Task) => Promise<boolean>;
   onEdit: (taskId: string, updates: UpdateTaskInput) => Promise<boolean>;
   onDelete: (taskId: string) => Promise<boolean>;
+  reorderable: boolean;
 }
 
-export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
+export function TodoItem({ task, onToggle, onEdit, onDelete, reorderable }: TodoItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editDescription, setEditDescription] = useState(task.description);
+  const [editDueDate, setEditDueDate] = useState(task.dueDate ?? '');
+  const [editPriority, setEditPriority] = useState<TaskPriority>(task.priority);
   const [errors, setErrors] = useState<TaskFormErrors>({});
   const [busy, setBusy] = useState(false);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: task.id, disabled: !reorderable || isEditing || busy });
 
   function startEditing() {
     setEditTitle(task.title);
     setEditDescription(task.description);
+    setEditDueDate(task.dueDate ?? '');
+    setEditPriority(task.priority);
     setErrors({});
     setIsEditing(true);
   }
@@ -41,6 +56,8 @@ export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
     const updated = await onEdit(task.id, {
       title: editTitle.trim(),
       description: editDescription.trim(),
+      dueDate: editDueDate || null,
+      priority: editPriority,
     });
     setBusy(false);
 
@@ -63,7 +80,11 @@ export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
 
   if (isEditing) {
     return (
-      <li className="task-card task-card--editing">
+      <li
+        ref={setNodeRef}
+        className="task-card task-card--editing"
+        style={{ transform: CSS.Transform.toString(transform), transition }}
+      >
         <form onSubmit={(e) => void handleSaveEdit(e)} noValidate className="edit-task-form">
           <div className="form-group">
             <label htmlFor={`edit-title-${task.id}`}>Título</label>
@@ -99,6 +120,36 @@ export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
             )}
           </div>
 
+          <div className="form-group">
+            <label htmlFor={`edit-due-date-${task.id}`}>Fecha de vencimiento</label>
+            <input
+              id={`edit-due-date-${task.id}`}
+              type="date"
+              value={editDueDate}
+              onChange={(event) => setEditDueDate(event.target.value)}
+              disabled={busy}
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor={`edit-priority-${task.id}`}>Prioridad</label>
+            <select
+              id={`edit-priority-${task.id}`}
+              value={editPriority}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === 'high' || value === 'medium' || value === 'low') {
+                  setEditPriority(value);
+                }
+              }}
+              disabled={busy}
+            >
+              <option value="high">Alta</option>
+              <option value="medium">Media</option>
+              <option value="low">Baja</option>
+            </select>
+          </div>
+
           <div className="task-actions">
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
               {busy ? 'Guardando...' : 'Guardar'}
@@ -118,7 +169,25 @@ export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
   }
 
   return (
-    <li className={`task-card ${task.completed ? 'task-card--completed' : ''}`}>
+    <li
+      ref={setNodeRef}
+      className={`task-card ${task.completed ? 'task-card--completed' : ''} ${
+        isDragging ? 'task-card--dragging' : ''
+      }`}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+    >
+      {reorderable && (
+        <button
+          type="button"
+          className="task-drag-handle"
+          aria-label={`Reordenar tarea ${task.title}`}
+          disabled={busy}
+          {...attributes}
+          {...listeners}
+        >
+          ⋮⋮
+        </button>
+      )}
       <div className="task-main">
         <label className="checkbox-wrapper">
           <input
@@ -137,6 +206,15 @@ export function TodoItem({ task, onToggle, onEdit, onDelete }: TodoItemProps) {
           <span className={`status-pill ${task.completed ? 'status-pill--done' : 'status-pill--pending'}`}>
             {task.completed ? 'Completada' : 'Pendiente'}
           </span>
+          <span className={`priority-pill priority-pill--${task.priority}`}>
+            Prioridad {task.priority === 'high' ? 'alta' : task.priority === 'low' ? 'baja' : 'media'}
+          </span>
+          {task.dueDate && (
+            <span className="task-date">
+              Vence:{' '}
+              {new Date(`${task.dueDate}T00:00:00`).toLocaleDateString('es-AR')}
+            </span>
+          )}
           <span className="task-date">{formatDate(task.createdAt)}</span>
         </div>
       </div>

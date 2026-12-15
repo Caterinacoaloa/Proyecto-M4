@@ -34,9 +34,30 @@ describe('TodoForm', () => {
     expect(handleSubmit).toHaveBeenCalledWith({
       title: 'Preparar deploy',
       description: 'Configurar variables en Vercel',
+      dueDate: null,
+      priority: 'medium',
     });
     expect(titleInput).toHaveValue('');
     expect(descriptionInput).toHaveValue('');
+  });
+
+  it('incluye la fecha de vencimiento y prioridad elegidas', async () => {
+    const user = userEvent.setup();
+    const handleSubmit = vi.fn().mockResolvedValue(true);
+
+    render(<TodoForm onSubmit={handleSubmit} />);
+
+    await user.type(screen.getByLabelText(/título/i), 'Entrega final');
+    await user.type(screen.getByLabelText(/fecha de vencimiento/i), '2026-12-20');
+    await user.selectOptions(screen.getByLabelText(/^prioridad$/i), 'high');
+    await user.click(screen.getByRole('button', { name: /agregar tarea/i }));
+
+    expect(handleSubmit).toHaveBeenCalledWith({
+      title: 'Entrega final',
+      description: '',
+      dueDate: '2026-12-20',
+      priority: 'high',
+    });
   });
 
   it('conserva los valores ingresados si onSubmit falla y retorna false', async () => {

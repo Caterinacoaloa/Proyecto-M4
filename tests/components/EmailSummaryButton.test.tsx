@@ -16,6 +16,9 @@ const SAMPLE_TASKS: Task[] = [
     title: 'Probar AWS SES',
     description: 'Desde Vercel Function',
     completed: false,
+    dueDate: null,
+    priority: 'medium',
+    sortOrder: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
   },
@@ -46,6 +49,8 @@ describe('EmailSummaryButton', () => {
           title: 'Probar AWS SES',
           description: 'Desde Vercel Function',
           completed: false,
+          dueDate: null,
+          priority: 'medium',
         },
       ],
     });

@@ -3,10 +3,10 @@ import { EmailSummaryButton } from '../components/EmailSummaryButton';
 import { Navbar } from '../components/Navbar';
 import { TodoForm } from '../components/TodoForm';
 import { TodoList } from '../components/TodoList';
-import { filterTasks, getTaskStats } from '../features/tasks/taskHelpers';
+import { filterTasks, getTaskStats, sortTasks } from '../features/tasks/taskHelpers';
 import { useAuth } from '../hooks/useAuth';
 import { useTasks } from '../hooks/useTasks';
-import type { TaskFilter } from '../types/task.types';
+import type { TaskFilter, TaskSortMode } from '../types/task.types';
 
 const FILTER_OPTIONS: Array<{ value: TaskFilter; label: string }> = [
   { value: 'all', label: 'Todas' },
@@ -26,12 +26,17 @@ export function TasksPage() {
     editTask,
     toggleTask,
     removeTask,
+    reorderTasks,
   } = useTasks(user?.uid);
 
   const [filter, setFilter] = useState<TaskFilter>('all');
+  const [sortMode, setSortMode] = useState<TaskSortMode>('manual');
 
   const stats = useMemo(() => getTaskStats(tasks), [tasks]);
-  const visibleTasks = useMemo(() => filterTasks(tasks, filter), [tasks, filter]);
+  const visibleTasks = useMemo(
+    () => sortTasks(filterTasks(tasks, filter), sortMode),
+    [tasks, filter, sortMode],
+  );
 
   if (!user) {
     return null;
@@ -83,19 +88,38 @@ export function TasksPage() {
           <div className="dashboard-content">
             <div className="list-header">
               <h2 className="section-title">Mis tareas</h2>
-              <div className="filter-tabs" role="tablist" aria-label="Filtrar tareas">
-                {FILTER_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === option.value}
-                    className={`filter-tab ${filter === option.value ? 'filter-tab--active' : ''}`}
-                    onClick={() => setFilter(option.value)}
+              <div className="list-controls">
+                <div className="filter-tabs" role="tablist" aria-label="Filtrar tareas">
+                  {FILTER_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === option.value}
+                      className={`filter-tab ${filter === option.value ? 'filter-tab--active' : ''}`}
+                      onClick={() => setFilter(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="sort-control">
+                  <span>Ordenar:</span>
+                  <select
+                    value={sortMode}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === 'manual' || value === 'priority' || value === 'dueDate') {
+                        setSortMode(value);
+                      }
+                    }}
+                    aria-label="Ordenar tareas"
                   >
-                    {option.label}
-                  </button>
-                ))}
+                    <option value="manual">Manual</option>
+                    <option value="priority">Prioridad</option>
+                    <option value="dueDate">Vencimiento</option>
+                  </select>
+                </label>
               </div>
             </div>
 
@@ -106,6 +130,8 @@ export function TasksPage() {
               onToggle={toggleTask}
               onEdit={editTask}
               onDelete={removeTask}
+              reorderable={filter === 'all' && sortMode === 'manual'}
+              onReorder={reorderTasks}
             />
           </div>
         </section>

@@ -14,7 +14,10 @@ service cloud.firestore {
         && request.resource.data.title.size() <= 120
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 1000
-        && request.resource.data.completed is bool;
+        && request.resource.data.completed is bool
+        && request.resource.data.priority in ['low', 'medium', 'high']
+        && request.resource.data.dueDate is string
+        && request.resource.data.sortOrder is int;
 
       allow update: if request.auth != null
         && request.auth.uid == resource.data.userId
@@ -24,7 +27,10 @@ service cloud.firestore {
         && request.resource.data.title.size() <= 120
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 1000
-        && request.resource.data.completed is bool;
+        && request.resource.data.completed is bool
+        && request.resource.data.get('priority', 'medium') in ['low', 'medium', 'high']
+        && request.resource.data.get('dueDate', '') is string
+        && request.resource.data.get('sortOrder', 0) is int;
     }
   }
 }

@@ -1,5 +1,6 @@
 import {
   addDoc,
+  writeBatch,
   collection,
   deleteDoc,
   doc,
@@ -58,18 +59,23 @@ export function subscribeToUserTasks(
     (snapshot) => {
       const tasks: Task[] = snapshot.docs.map((docSnapshot) => {
         const data = docSnapshot.data();
+        const createdAt = toDate(data.createdAt);
         return {
           id: docSnapshot.id,
           userId: String(data.userId ?? userId),
           title: String(data.title ?? ''),
           description: String(data.description ?? ''),
           completed: Boolean(data.completed),
-          createdAt: toDate(data.createdAt),
+          dueDate: typeof data.dueDate === 'string' && data.dueDate ? data.dueDate : null,
+          priority:
+            data.priority === 'low' || data.priority === 'high' ? data.priority : 'medium',
+          sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : -createdAt.getTime(),
+          createdAt,
           updatedAt: toDate(data.updatedAt),
         };
       });
 
-      tasks.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      tasks.sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime());
       onData(tasks);
     },
     (error) => {
@@ -84,6 +90,9 @@ export async function createTask(userId: string, input: CreateTaskInput): Promis
     title: input.title.trim(),
     description: input.description.trim(),
     completed: false,
+    dueDate: input.dueDate ?? '',
+    priority: input.priority,
+    sortOrder: -Date.now(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -106,8 +115,30 @@ export async function updateTask(taskId: string, updates: UpdateTaskInput): Prom
   if (updates.completed !== undefined) {
     payload.completed = updates.completed;
   }
+  if (updates.dueDate !== undefined) {
+    payload.dueDate = updates.dueDate ?? '';
+  }
+  if (updates.priority !== undefined) {
+    payload.priority = updates.priority;
+  }
 
   await updateDoc(taskRef, payload);
+}
+
+export async function reorderTasks(taskIds: string[]): Promise<void> {
+  const firestore = requireDb();
+
+  for (let offset = 0; offset < taskIds.length; offset += 500) {
+    const batch = writeBatch(firestore);
+
+    taskIds.slice(offset, offset + 500).forEach((taskId, index) => {
+      batch.update(doc(firestore, TASKS_COLLECTION, taskId), {
+        sortOrder: offset + index,
+      });
+    });
+
+    await batch.commit();
+  }
 }
 
 export async function deleteTask(taskId: string): Promise<void> {

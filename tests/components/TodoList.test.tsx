@@ -11,6 +11,9 @@ const MOCK_TASKS: Task[] = [
     title: 'Implementar CRUD',
     description: 'Usar onSnapshot en Firestore',
     completed: false,
+    dueDate: null,
+    priority: 'medium',
+    sortOrder: 0,
     createdAt: new Date('2026-03-01T12:00:00Z'),
     updatedAt: new Date('2026-03-01T12:00:00Z'),
   },
@@ -26,6 +29,8 @@ describe('TodoList', () => {
         onToggle={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
+        reorderable={false}
+        onReorder={vi.fn().mockResolvedValue(true)}
       />,
     );
 
@@ -41,6 +46,8 @@ describe('TodoList', () => {
         onToggle={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
+        reorderable={false}
+        onReorder={vi.fn().mockResolvedValue(true)}
       />,
     );
 
@@ -56,6 +63,8 @@ describe('TodoList', () => {
         onToggle={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
+        reorderable={false}
+        onReorder={vi.fn().mockResolvedValue(true)}
       />,
     );
 
@@ -67,6 +76,7 @@ describe('TodoList', () => {
     const onToggle = vi.fn().mockResolvedValue(true);
     const onEdit = vi.fn().mockResolvedValue(true);
     const onDelete = vi.fn().mockResolvedValue(true);
+    const onReorder = vi.fn().mockResolvedValue(true);
 
     render(
       <TodoList
@@ -76,6 +86,8 @@ describe('TodoList', () => {
         onToggle={onToggle}
         onEdit={onEdit}
         onDelete={onDelete}
+        reorderable={true}
+        onReorder={onReorder}
       />,
     );
 
@@ -93,6 +105,8 @@ describe('TodoList', () => {
     expect(onEdit).toHaveBeenCalledWith('task-1', {
       title: 'CRUD actualizado',
       description: 'Usar onSnapshot en Firestore',
+      dueDate: null,
+      priority: 'medium',
     });
 
     // Eliminar tarea

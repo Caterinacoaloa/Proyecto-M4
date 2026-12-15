@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { filterTasks, getTaskStats } from '../../src/features/tasks/taskHelpers';
+import {
+  filterTasks,
+  getTaskStats,
+  reorderTaskIds,
+  sortTasks,
+} from '../../src/features/tasks/taskHelpers';
 import type { Task } from '../../src/types/task.types';
 
 const SAMPLE_TASKS: Task[] = [
@@ -9,6 +14,9 @@ const SAMPLE_TASKS: Task[] = [
     title: 'Configurar Firebase',
     description: 'Auth y Firestore',
     completed: true,
+    dueDate: '2026-01-03',
+    priority: 'low',
+    sortOrder: 1,
     createdAt: new Date('2026-01-01T10:00:00Z'),
     updatedAt: new Date('2026-01-01T10:00:00Z'),
   },
@@ -18,6 +26,9 @@ const SAMPLE_TASKS: Task[] = [
     title: 'Escribir tests',
     description: 'Vitest + Testing Library',
     completed: false,
+    dueDate: '2026-01-04',
+    priority: 'high',
+    sortOrder: 0,
     createdAt: new Date('2026-01-02T10:00:00Z'),
     updatedAt: new Date('2026-01-02T10:00:00Z'),
   },
@@ -36,5 +47,22 @@ describe('taskHelpers', () => {
       completed: 1,
       pending: 1,
     });
+  });
+
+  it('ordena por prioridad y vencimiento, dejando tareas sin fecha al final', () => {
+    const tasksWithoutDueDate = [
+      { ...SAMPLE_TASKS[0], id: '3', dueDate: null, priority: 'high' as const },
+    ];
+
+    expect(sortTasks(SAMPLE_TASKS, 'priority').map((task) => task.id)).toEqual(['2', '1']);
+    expect(
+      sortTasks([...SAMPLE_TASKS, ...tasksWithoutDueDate], 'dueDate').map((task) => task.id),
+    ).toEqual(['1', '2', '3']);
+  });
+
+  it('reordena por id y devuelve null si el destino no existe o no cambia', () => {
+    expect(reorderTaskIds(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
+    expect(reorderTaskIds(['a', 'b'], 'a', 'missing')).toBeNull();
+    expect(reorderTaskIds(['a', 'b'], 'a', 'a')).toBeNull();
   });
 });

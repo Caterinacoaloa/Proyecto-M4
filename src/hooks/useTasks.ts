@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   createTask,
   deleteTask,
+  reorderTasks,
   subscribeToUserTasks,
   updateTask,
 } from '../services/tasksService';
@@ -17,6 +18,7 @@ export interface UseTasksResult {
   editTask: (taskId: string, updates: UpdateTaskInput) => Promise<boolean>;
   toggleTask: (task: Task) => Promise<boolean>;
   removeTask: (taskId: string) => Promise<boolean>;
+  reorderTasks: (taskIds: string[]) => Promise<boolean>;
 }
 
 interface TasksSnapshotState {
@@ -118,6 +120,17 @@ export function useTasks(userId: string | undefined): UseTasksResult {
     }
   }, []);
 
+  const reorderUserTasks = useCallback(async (taskIds: string[]): Promise<boolean> => {
+    setActionError(null);
+    try {
+      await reorderTasks(taskIds);
+      return true;
+    } catch {
+      setActionError('Error al reordenar las tareas. Intentá nuevamente.');
+      return false;
+    }
+  }, []);
+
   return {
     tasks,
     loading,
@@ -128,5 +141,6 @@ export function useTasks(userId: string | undefined): UseTasksResult {
     editTask,
     toggleTask,
     removeTask,
+    reorderTasks: reorderUserTasks,
   };
 }

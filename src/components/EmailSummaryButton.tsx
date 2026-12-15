@@ -36,6 +36,8 @@ export function EmailSummaryButton({ userEmail, userName, tasks }: EmailSummaryB
           title: task.title,
           description: task.description,
           completed: task.completed,
+          dueDate: task.dueDate,
+          priority: task.priority,
         })),
       });
 

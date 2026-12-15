@@ -15,6 +15,8 @@ interface EmailTaskItem {
   title: string;
   description: string;
   completed: boolean;
+  dueDate?: string | null;
+  priority?: 'low' | 'medium' | 'high';
 }
 
 interface RequestBody {
@@ -52,6 +54,8 @@ function buildSummaryContent(tasks: EmailTaskItem[], userName?: string) {
             (task, index) =>
               `${index + 1}. [${task.completed ? 'Completada' : 'Pendiente'}] ${task.title}${
                 task.description ? ` — ${task.description}` : ''
+              }${task.priority ? ` — Prioridad: ${task.priority}` : ''}${
+                task.dueDate ? ` — Vence: ${task.dueDate}` : ''
               }`,
           )
           .join('\n'),
@@ -65,7 +69,9 @@ function buildSummaryContent(tasks: EmailTaskItem[], userName?: string) {
             (task) =>
               `<li><strong>[${task.completed ? 'Completada' : 'Pendiente'}]</strong> ${escapeHtml(
                 task.title,
-              )}${task.description ? ` — ${escapeHtml(task.description)}` : ''}</li>`,
+              )}${task.description ? ` — ${escapeHtml(task.description)}` : ''}${
+                task.priority ? ` — Prioridad: ${escapeHtml(task.priority)}` : ''
+              }${task.dueDate ? ` — Vence: ${escapeHtml(task.dueDate)}` : ''}</li>`,
           )
           .join('')}</ul>`;
 
@@ -205,6 +211,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           title: fields.title?.stringValue ?? '',
           description: fields.description?.stringValue ?? '',
           completed: fields.completed?.booleanValue === true,
+          dueDate: fields.dueDate?.stringValue || null,
+          priority:
+            fields.priority?.stringValue === 'low' || fields.priority?.stringValue === 'high'
+              ? fields.priority.stringValue
+              : 'medium',
         };
       })
       .filter((task) => task.userId === authenticatedUid)

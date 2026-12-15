@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { CreateTaskInput } from '../types/task.types';
+import type { CreateTaskInput, TaskPriority } from '../types/task.types';
 import { hasTaskErrors, validateTaskInput, type TaskFormErrors } from '../utils/validators';
 
 interface TodoFormProps {
@@ -9,6 +9,8 @@ interface TodoFormProps {
 export function TodoForm({ onSubmit }: TodoFormProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [priority, setPriority] = useState<TaskPriority>('medium');
   const [errors, setErrors] = useState<TaskFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -25,12 +27,16 @@ export function TodoForm({ onSubmit }: TodoFormProps) {
     const created = await onSubmit({
       title: title.trim(),
       description: description.trim(),
+      dueDate: dueDate || null,
+      priority,
     });
     setSubmitting(false);
 
     if (created) {
       setTitle('');
       setDescription('');
+      setDueDate('');
+      setPriority('medium');
       setErrors({});
     }
   }
@@ -83,6 +89,38 @@ export function TodoForm({ onSubmit }: TodoFormProps) {
             {errors.description}
           </p>
         )}
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="task-due-date">Fecha de vencimiento (opcional)</label>
+        <input
+          id="task-due-date"
+          name="dueDate"
+          type="date"
+          value={dueDate}
+          onChange={(event) => setDueDate(event.target.value)}
+          disabled={submitting}
+        />
+      </div>
+
+      <div className="form-group">
+        <label htmlFor="task-priority">Prioridad</label>
+        <select
+          id="task-priority"
+          name="priority"
+          value={priority}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'high' || value === 'medium' || value === 'low') {
+              setPriority(value);
+            }
+          }}
+          disabled={submitting}
+        >
+          <option value="high">Alta</option>
+          <option value="medium">Media</option>
+          <option value="low">Baja</option>
+        </select>
       </div>
 
       <button type="submit" className="btn btn-primary" disabled={submitting}>

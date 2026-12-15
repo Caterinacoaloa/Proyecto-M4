@@ -48,7 +48,7 @@ Proyecto-M4/
 ### Decisiones clave
 
 1. **Desacoplamiento de Firebase:** `authService.ts` y `tasksService.ts` traducen los objetos propios del SDK de Firebase (`User`, `Timestamp`) a tipos propios del dominio (`AuthUser`, `Task`). De esta forma, ni los componentes ni los tests dependen directamente de la estructura interna de Firebase.
-2. **Sincronización en tiempo real sin *memory leaks*:** `useTasks` se suscribe a Firestore con `onSnapshot` filtrado por `userId` y retorna la función `unsubscribe` en el cleanup de `useEffect`. El ordenamiento por fecha se realiza en memoria para evitar fallos por índices compuestos faltantes en entornos nuevos.
+2. **Sincronización y orden de tareas:** `useTasks` se suscribe a Firestore con `onSnapshot` filtrado por `userId` y limpia la suscripción al desmontar. El orden manual, las fechas de vencimiento y la prioridad se guardan en Firestore; los modos de ordenamiento se calculan en memoria para evitar índices compuestos adicionales.
 3. **Protección de rutas sin parpadeos:** `AuthContext` mantiene un estado `loading` inicial en `true` hasta que `onAuthStateChanged` resuelve la sesión persistida. `ProtectedRoute` espera a que `loading` sea `false` antes de decidir si redirige a `/login`.
 4. **Seguridad en Firestore (`firestore.rules`):** Las reglas validan que `request.auth != null` y que `request.auth.uid` coincida con `userId` en lecturas, creaciones, actualizaciones y eliminaciones.
 5. **Seguridad de credenciales AWS:** Las claves de AWS nunca llegan al navegador (no llevan el prefijo `VITE_`). El frontend realiza un `POST` a `/api/send-summary` y la función serverless ejecuta `SendEmailCommand` desde el servidor de Vercel.
@@ -73,6 +73,12 @@ Proyecto-M4/
 5. La UI muestra un estado de carga mientras espera la respuesta y notifica éxito o error al usuario.
 
 > **Nota sobre AWS SES Sandbox:** Si tu cuenta está en *Sandbox*, el remitente y cada destinatario deben verificarse en esa región. La función solicita el email de verificación; cada persona debe abrir el mensaje de AWS y confirmar el enlace. Para enviar a destinatarios sin verificación individual, solicitá acceso de producción a AWS SES.
+
+## Funcionalidades extra
+
+- **Filtros:** ver todas las tareas, solo pendientes o solo completadas.
+- **Orden manual:** arrastrar las tareas para persistir su posición en Firestore. Se habilita con el filtro "Todas" y orden "Manual"; también se puede usar el teclado en el control de arrastre.
+- **Prioridad y vencimiento:** cada tarea permite indicar prioridad alta, media o baja y una fecha de vencimiento opcional. Se puede ordenar por prioridad o por fecha de vencimiento.
 
 ---
 
